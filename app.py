@@ -4,19 +4,20 @@ from scipy.stats import beta
 
 
 st.set_page_config(
-    page_title="Pancreatic Resection 90-day Mortality Credibility Calculator",
+    page_title="Pancreatic Resection Mortality Credibility Calculator",
     page_icon="🧮",
     layout="centered"
 )
 
-st.title("Pancreatic Resection 90-day Mortality Credibility Calculator")
+st.title("Pancreatic Resection Mortality Credibility Calculator")
 st.caption("Credibility-based benchmarking framework for pancreatic surgery outcomes")
 
 st.markdown(
     """
-This tool estimates whether a hospital’s pancreatic surgery 90-day mortality is
+This tool estimates whether a hospital’s postoperative mortality after pancreatic resection is
 **credibly below**, **indeterminate**, or **credibly above** a fixed benchmark
-using a Bayesian beta-binomial framework.
+using a Bayesian beta-binomial framework. It was developed on Italian data (PNE 2022–2024)
+and externally validated in the Netherlands, California, Switzerland, and Belgium.
 """
 )
 
@@ -26,12 +27,12 @@ using a Bayesian beta-binomial framework.
 
 st.warning(
     """
-⚠️ This model was developed and validated using **3-year aggregated data (2022–2024 PNE)**.
+⚠️ Enter **multi-year cumulative** volume and deaths (3–5 years, as in the development and validation studies)
+rather than annual or partial-period data. Shorter observation periods lead to unstable credibility estimates.
 
-For methodological consistency and validity of CCS estimates, users are strongly recommended
-to input **3-year cumulative volume and 90-day mortality** rather than annual or partial-period data.
-
-Shorter observation periods may lead to unstable credibility estimates.
+When national mortality is **below** the underperformance threshold (benchmark + margin), use the
+**conservative prior** (default): otherwise centers with very few procedures and no deaths may be labeled
+"better than benchmark" on the strength of the prior alone.
 """
 )
 
@@ -41,8 +42,23 @@ Shorter observation periods may lead to unstable credibility estimates.
 
 st.sidebar.header("Model settings")
 
+endpoint = st.sidebar.selectbox(
+    "Mortality endpoint reported by the data source",
+    ["90-day", "30-day", "In-hospital"],
+    index=0,
+    help="Used for labels only. The 5% benchmark was defined for 90-day mortality; with shorter endpoints the benchmark is less demanding."
+)
+
+years = st.sidebar.number_input(
+    "Observation period (years)",
+    min_value=1,
+    max_value=10,
+    value=3,
+    step=1
+)
+
 benchmark = st.sidebar.number_input(
-    "Benchmark 90-day mortality (%)",
+    f"Benchmark {endpoint.lower()} mortality (%)",
     min_value=0.1,
     max_value=50.0,
     value=5.0,
@@ -60,7 +76,7 @@ delta = st.sidebar.number_input(
 ) / 100
 
 national_mortality = st.sidebar.number_input(
-    "Reference national 90-day mortality (%)",
+    f"Reference national {endpoint.lower()} mortality (%)",
     min_value=0.1,
     max_value=50.0,
     value=8.16,
@@ -69,7 +85,19 @@ national_mortality = st.sidebar.number_input(
 ) / 100
 
 st.sidebar.caption(
-    "Default: 8.16%, corresponding to the observed Italian national 90-day mortality after pancreatic resection in PNE 2022–2024 (prior mean)."
+    "Default: 8.16%, the observed Italian national 90-day mortality in PNE 2022–2024. Enter the national mortality of your own system for the same period and endpoint."
+)
+
+prior_mode = st.sidebar.radio(
+    "Prior centering",
+    ["Conservative: max(national mortality, benchmark + margin) (recommended)",
+     "National mortality (original Italian specification)"],
+    index=0
+)
+prior_mean = max(national_mortality, benchmark + delta) if prior_mode.startswith("Conservative") else national_mortality
+st.sidebar.caption(
+    f"Prior mean used: **{prior_mean*100:.2f}%**. The two options coincide when national mortality is at or above "
+    f"the underperformance threshold ({(benchmark+delta)*100:.1f}%), as in Italy."
 )
 
 m_prior = st.sidebar.number_input(
@@ -82,7 +110,7 @@ m_prior = st.sidebar.number_input(
 )
 
 st.sidebar.caption(
-    "Default: 25 procedures over 3 years. The weight of the center's own data is n/(n + 25): 50% at 25, 80% at 100 and 90% at 225 procedures. Values of 10 and 50 were explored in the sensitivity analysis of the paper."
+    "Default: 25 procedures. The weight of the center's own data is n/(n + 25): 50% at 25, 80% at 100 and 90% at 225 procedures. Values of 10 and 50 were explored in the sensitivity analysis of the paper."
 )
 
 threshold = st.sidebar.number_input(
@@ -98,10 +126,10 @@ threshold = st.sidebar.number_input(
 # INPUT SECTION
 # ============================================================
 
-st.header("Center input (3-year cumulative data recommended)")
+st.header("Center input (multi-year cumulative data)")
 
 volume_period = int(st.number_input(
-    "Number of procedures (preferably 3-year total)",
+    f"Number of procedures over {years} years",
     min_value=1,
     value=50,
     step=1
@@ -109,13 +137,13 @@ volume_period = int(st.number_input(
 
 input_mode = st.radio(
     "Mortality input",
-    ["Crude 90-day mortality (%), as reported by PNE", "Number of 90-day deaths"],
+    [f"Crude {endpoint.lower()} mortality (%), as reported by the data source", f"Number of {endpoint.lower()} deaths"],
     horizontal=False
 )
 
 if input_mode.startswith("Crude"):
     crude_mortality_percent = st.number_input(
-        "Observed crude 90-day mortality (%) (3-year period)",
+        f"Observed crude {endpoint.lower()} mortality (%) over {years} years",
         min_value=0.0,
         max_value=100.0,
         value=4.0,
@@ -125,7 +153,7 @@ if input_mode.startswith("Crude"):
     deaths_input = None
 else:
     deaths_input = int(st.number_input(
-        "Number of 90-day deaths (3-year period)",
+        f"Number of {endpoint.lower()} deaths over {years} years",
         min_value=0,
         max_value=volume_period,
         value=min(2, volume_period),
@@ -167,8 +195,8 @@ if calculate:
     # if several counts were compatible, metrics would be averaged (midpoint) as in the paper
     estimated_deaths = compatible[0] if len(compatible) == 1 else (compatible[0] + compatible[-1]) / 2
 
-    a = m_prior * national_mortality
-    b = m_prior * (1 - national_mortality)
+    a = m_prior * prior_mean
+    b = m_prior * (1 - prior_mean)
 
     alpha_post = a + estimated_deaths
     beta_post = b + volume_period - estimated_deaths
@@ -193,7 +221,7 @@ if calculate:
         classification = "Credibly better than benchmark"
         tag = "success"
     elif ppm >= threshold:
-        classification = "Credibly worse than threshold"
+        classification = "Credibly worse than benchmark"
         tag = "error"
     else:
         classification = "Indeterminate"
@@ -204,8 +232,19 @@ if calculate:
     # ============================================================
 
     st.info(
-        f"Number of deaths used (3-year period): **{estimated_deaths}** of {volume_period} procedures"
+        f"Number of deaths used: **{estimated_deaths}** of {volume_period} procedures "
+        f"({volume_period/years:.1f} per year); prior mean {prior_mean*100:.2f}%"
     )
+    if volume_period < m_prior:
+        st.warning(
+            f"The center contributes fewer procedures ({volume_period}) than the prior ({m_prior:.0f}): "
+            "the estimate is driven mainly by the prior. Interpret any classification with caution."
+        )
+    if prior_mean < benchmark + delta:
+        st.warning(
+            "The prior mean is below the underperformance threshold. Low-volume centers may be labeled "
+            "better than benchmark on the strength of the prior alone; the conservative prior is recommended."
+        )
 
     st.header("Classification")
 
@@ -221,7 +260,7 @@ if calculate:
     col1, col2 = st.columns(2)
 
     with col1:
-        st.metric("Bayesian-smoothed 90-day mortality", f"{bayesian_smoothed_mortality * 100:.1f}%",
+        st.metric(f"Bayesian-smoothed {endpoint.lower()} mortality", f"{bayesian_smoothed_mortality * 100:.1f}%",
                   help=f"95% credible interval {cri_low * 100:.1f}–{cri_high * 100:.1f}%. Not adjusted for case mix.")
         st.metric("CCS", f"{ccs:.3f}")
         st.metric("PPM", f"{ppm:.3f}")
@@ -241,9 +280,9 @@ if calculate:
 
     st.markdown(
         f"""
-- **CCS** = probability that true 90-day mortality is below {benchmark*100:.1f}%
-- **PPM** = probability that true 90-day mortality exceeds {(benchmark+delta)*100:.1f}%
-- **DB** = difference from benchmark ({benchmark*100:.1f}% − Bayesian-smoothed 90-day mortality), in percentage points
+- **CCS** (Center Credibility Score) = probability that true {endpoint.lower()} mortality is below {benchmark*100:.1f}%
+- **PPM** (Posterior Probability of Mortality) = probability that true {endpoint.lower()} mortality exceeds {(benchmark+delta)*100:.1f}%
+- **DB** = difference from benchmark ({benchmark*100:.1f}% − Bayesian-smoothed mortality), in percentage points
 - **CAS** = credibility-weighted favorable signal
 - Classification uses only CCS and PPM; DB and CAS are descriptive
 
@@ -257,8 +296,9 @@ if calculate:
     st.divider()
 
     st.caption(
-        "This model was developed and validated using 3-year aggregated PNE data (2022–2024). "
-        "Use of shorter observation periods may reduce statistical validity of CCS estimates."
+        "Developed on 3-year aggregated PNE data (Italy, 2022–2024) and externally validated on aggregated data "
+        "from the Netherlands, California, Switzerland, and Belgium. Shorter observation periods reduce the "
+        "statistical validity of CCS estimates."
     )
 
     st.caption(
