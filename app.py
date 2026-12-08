@@ -17,7 +17,7 @@ st.markdown(
 This tool estimates whether a hospital’s postoperative mortality after pancreatic resection is
 **credibly below**, **indeterminate**, or **credibly above** a fixed benchmark
 using a Bayesian beta-binomial framework. It was developed on Italian data (PNE 2022–2024)
-and externally validated in the Netherlands, California, Switzerland, and Belgium.
+and externally validated in the Netherlands, California, Switzerland, Belgium, and Germany.
 """
 )
 
@@ -27,7 +27,7 @@ and externally validated in the Netherlands, California, Switzerland, and Belgiu
 
 st.warning(
     """
-⚠️ Enter **multi-year cumulative** volume and deaths (3–5 years, as in the development and validation studies)
+⚠️ Enter **multi-year cumulative** volume and deaths (2–5 years, as in the development and validation studies)
 rather than annual or partial-period data. Shorter observation periods lead to unstable credibility estimates.
 
 When national mortality is **below** the underperformance threshold (benchmark + margin), use the
@@ -297,7 +297,7 @@ if calculate:
 
     st.caption(
         "Developed on 3-year aggregated PNE data (Italy, 2022–2024) and externally validated on aggregated data "
-        "from the Netherlands, California, Switzerland, and Belgium. Shorter observation periods reduce the "
+        "from the Netherlands, California, Switzerland, Belgium, and Germany. Shorter observation periods reduce the "
         "statistical validity of CCS estimates."
     )
 
